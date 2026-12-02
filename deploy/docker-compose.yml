@@ -1,0 +1,46 @@
+services:
+  openldap:
+    image: osixia/openldap:1.5.0
+    environment:
+      LDAP_ORGANISATION: "Corp Enterprise"
+      LDAP_DOMAIN: "corp.local"
+      LDAP_ADMIN_PASSWORD: "${LDAP_ADMIN_PASSWORD:?set LDAP_ADMIN_PASSWORD}"
+    ports:
+      - "389:389"
+      - "636:636"
+
+  kerberos-kdc:
+    image: gcavalcante8808/krb5-server:latest
+    environment:
+      KRB5_REALM: "CORP.LOCAL"
+      KRB5_KDC: "kerberos-kdc"
+      KRB5_PASS: "${KRB5_ADMIN_PASSWORD:?set KRB5_ADMIN_PASSWORD}"
+    ports:
+      - "88:88/udp"
+      - "88:88/tcp"
+
+  keycloak-saml-idp:
+    image: quay.io/keycloak/keycloak:26.0
+    command: ["start-dev"]
+    environment:
+      KEYCLOAK_ADMIN: "admin"
+      KEYCLOAK_ADMIN_PASSWORD: "${KEYCLOAK_ADMIN_PASSWORD:?set KEYCLOAK_ADMIN_PASSWORD}"
+    ports:
+      - "8081:8080"
+
+  gatekeeper-sso:
+    image: python:3.12-slim
+    working_dir: /app
+    volumes:
+      - ..:/app
+    command: ["sh", "-c", "pip install -q fastapi uvicorn cryptography && uvicorn gatekeeper_sso.app:app --host 0.0.0.0 --port 8090"]
+    environment:
+      GATEKEEPER_ENV: "dev"
+      GATEKEEPER_LDAP_HOST: "openldap"
+      GATEKEEPER_LDAP_PORT: "389"
+      GATEKEEPER_LDAP_TLS: "0"
+    ports:
+      - "8090:8090"
+    depends_on:
+      - openldap
+      - kerberos-kdc
